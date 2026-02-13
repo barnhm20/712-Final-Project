@@ -1,0 +1,383 @@
+---
+title: "Untitled"
+author: "Holden Barnes"
+date: "2025-06-20"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, include=FALSE}
+library(readr)
+library(MASS)
+library(statmod)
+```
+
+## Section 2
+
+```{r}
+# Load raw data in
+hockey<-read_csv("C:/Users/hmbar/Downloads/all_teams.csv", show_col_types = F)
+```
+
+```{r}
+# Subset to what I am interested in
+hockey_all<-hockey[hockey$situation=="all",]
+
+# Correct/Combine name labels
+#
+for(i in 1:nrow(hockey_all)){
+  if(hockey_all$playerTeam[i]=="ARI" | hockey_all$playerTeam[i]=="UTA"){
+    hockey_all$playerTeam[i]="ARI/UTA"
+  }
+  if(hockey_all$playerTeam[i]=="ATL" | hockey_all$playerTeam[i]=="WPG"){
+    hockey_all$playerTeam[i]="ATL/WPG"
+  }
+  if(hockey_all$playerTeam[i]=="L.A"){
+    hockey_all$playerTeam[i]="LAK"
+  }
+  if(hockey_all$playerTeam[i]=="N.J"){
+    hockey_all$playerTeam[i]="NJD"
+  }
+  if(hockey_all$playerTeam[i]=="S.J"){
+    hockey_all$playerTeam[i]="SJS"
+  }
+  if(hockey_all$playerTeam[i]=="T.B"){
+    hockey_all$playerTeam[i]="TBL"
+  }
+  
+  if(hockey_all$opposingTeam[i]=="ARI" | hockey_all$opposingTeam[i]=="UTA"){
+    hockey_all$opposingTeam[i]="ARI/UTA"
+  }
+  if(hockey_all$opposingTeam[i]=="ATL" | hockey_all$opposingTeam[i]=="WPG"){
+    hockey_all$opposingTeam[i]="ATL/WPG"
+  }
+  if(hockey_all$opposingTeam[i]=="L.A"){
+    hockey_all$opposingTeam[i]="LAK"
+  }
+  if(hockey_all$opposingTeam[i]=="N.J"){
+    hockey_all$opposingTeam[i]="NJD"
+  }
+  if(hockey_all$opposingTeam[i]=="S.J"){
+    hockey_all$opposingTeam[i]="SJS"
+  }
+  if(hockey_all$opposingTeam[i]=="T.B"){
+    hockey_all$opposingTeam[i]="TBL"
+  }
+}
+
+# testing and training set
+train_set<-hockey_all[hockey_all$season<2025,]
+test_set<-hockey_all[hockey_all$season==2025 & hockey_all$gameDate!=20251201,]
+
+nrow(train_set)
+nrow(test_set)
+```
+
+```{r}
+#Mean & variance
+mean(train_set$goalsFor)
+var(train_set$goalsFor)
+```
+
+```{r}
+# Poisson PMF with lambda = 2.856
+pois_counts<-dpois(c(0:11), mean(train_set$goalsFor))*length(train_set$goalsFor)
+
+#goalsFor histogram
+hist(train_set$goalsFor, breaks=seq(-0.5, 11.5, 1),
+     main="Figure 3.1: Goals For Distribution vs Poisson PMF",
+     xlab="Goals For")
+
+# histogram & PMF
+points(c(0:11), pois_counts, col="red")
+lines(c(0:11), pois_counts, col="red")
+```
+
+## Section 3
+
+```{r}
+#fit log link model
+fit_log<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+home_or_away+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = poisson(link = "log"))
+
+summary(fit_log)
+```
+
+```{r}
+#fit square root link model
+fit_sqrt<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = poisson(link = "sqrt"))
+
+summary(fit_sqrt)
+```
+
+```{r}
+# compare the AICs
+fit_log$aic
+fit_sqrt$aic
+```
+
+```{r}
+# compare the deviances
+fit_log$deviance
+fit_sqrt$deviance
+```
+
+```{r}
+# compute residuals
+rq<-qresid(fit_sqrt)
+
+# plot residuals vs fitted values
+plot(fit_sqrt$fitted.values, rq, main="Figure 3.2: Fitted Values vs Residuals", xlab = "Fitted Values", ylab="Residuals (Quantile)")
+
+## qq plot
+qqnorm(rq, main = "Figure 3.3: QQ Plot");qqline(rq)
+
+# standard deviation of residuals
+sd(rq)
+```
+
+```{r}
+# check Pearson's dispersion estimate
+y<-fit_sqrt$y
+mu<-fit_sqrt$fitted.values
+
+sum(((y-mu)^2/mu))/fit_sqrt$df.residual
+
+# check deviance estimate
+fit_sqrt$deviance/fit_sqrt$df.residual
+```
+
+```{r}
+# fit quasi model
+fit2<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+summary(fit2)
+```
+
+```{r}
+# compute residuals
+rq<-qresid(fit2)
+
+# plot residuals vs fitted values
+plot(fit_sqrt$fitted.values, rq, main="Figure 3.4: Quasi-Model Fitted Values vs Residuals", xlab = "Fitted Values", ylab="Residuals (Quantile)")
+
+## qq plot
+qqnorm(rq, main = "Figure 3.4: Quasi-Model QQ Plot");qqline(rq)
+
+# standard deviation of residuals
+sd(rq)
+```
+
+## Section 4
+
+```{r}
+## F Test for home_or_away
+fit2_red<-glm(goalsFor~playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for playoffGame
+fit2_red<-glm(goalsFor~home_or_away+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for lowDangerShotsFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for mediumDangerShotsFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for highDangerShotsFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for penalityMinutesFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for faceOffsWonFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for reboundsFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r} 
+## F Test for missedShotsFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for blockedShotAttemptsFor
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for lowDangerAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for mediumDangerShotsAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for highDangerShotsAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for penalityMinutesAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for faceOffsWonAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for reboundsAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for missedShotsAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+```{r}
+## F Test for reboundsAgainst
+fit2_red<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+lowDangerShotsAgainst+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+anova(fit2_red, fit2, test = "F")
+```
+
+## Section 5
+
+```{r}
+# fit quasi model without lowDangerShotsAgainst
+fit3<-glm(goalsFor~home_or_away+playoffGame+lowDangerShotsFor+mediumDangerShotsFor+highDangerShotsFor+penalityMinutesFor+faceOffsWonFor+reboundsFor+missedShotsFor+blockedShotAttemptsFor+mediumDangerShotsAgainst+highDangerShotsAgainst+penalityMinutesAgainst+faceOffsWonAgainst+reboundsAgainst+missedShotsAgainst+blockedShotAttemptsAgainst, data=train_set, family = quasipoisson(link = "sqrt"))
+
+summary(fit3)
+```
+
+```{r}
+# estimates and 95% confidence intervals
+summary<-summary(fit3)
+
+round(cbind(summary$coefficients[,1],
+      summary$coefficients[,1]-qt(.975, summary$df.residual)*summary$coefficients[,2],
+      summary$coefficients[,1]+qt(.975, summary$df.residual)*summary$coefficients[,2]),4)
+```
+
+```{r}
+# predictions from test set
+pred<-predict(fit3, newdata = test_set)
+
+# plotting predictions vs real values
+plot(pred^2, test_set$goalsFor, main = "Figure 5.1: Test Set Predictions vs Real Values",
+     xlab="Predicted Goals", ylab="Real Goals")
+abline(a=0,b=1)
+```
+
+```{r}
+## creating subsets for predicting a single game
+TOR<-test_set[test_set$playerTeam=="TOR",]
+CAR<-test_set[test_set$playerTeam=="CAR",]
+
+tor_pred<-data.frame(home_or_away="AWAY",
+                     playoffGame=0,
+                     lowDangerShotsFor=mean(TOR$lowDangerShotsFor),
+                     mediumDangerShotsFor=mean(TOR$mediumDangerShotsFor),
+                     highDangerShotsFor=mean(TOR$highDangerShotsFor),
+                     penalityMinutesFor=mean(TOR$penalityMinutesFor),
+                     faceOffsWonFor=mean(TOR$faceOffsWonFor),
+                     reboundsFor=mean(TOR$reboundsFor),
+                     missedShotsFor=mean(TOR$missedShotsFor),
+                     blockedShotAttemptsFor=mean(TOR$blockedShotAttemptsFor),
+                     mediumDangerShotsAgainst=mean(CAR$mediumDangerShotsFor),
+                     highDangerShotsAgainst=mean(CAR$highDangerShotsFor),
+                     penalityMinutesAgainst=mean(CAR$penalityMinutesFor),
+                     faceOffsWonAgainst=mean(CAR$faceOffsWonFor),
+                     reboundsAgainst=mean(CAR$reboundsFor),
+                     missedShotsAgainst=mean(CAR$missedShotsFor),
+                     blockedShotAttemptsAgainst=mean(CAR$blockedShotAttemptsFor))
+p1<-predict(fit3, newdata = tor_pred, se.fit = TRUE)
+
+car_pred<-data.frame(home_or_away="HOME",
+                     playoffGame=0,
+                     lowDangerShotsFor=mean(CAR$lowDangerShotsFor),
+                     mediumDangerShotsFor=mean(CAR$mediumDangerShotsFor),
+                     highDangerShotsFor=mean(CAR$highDangerShotsFor),
+                     penalityMinutesFor=mean(CAR$penalityMinutesFor),
+                     faceOffsWonFor=mean(CAR$faceOffsWonFor),
+                     reboundsFor=mean(CAR$reboundsFor),
+                     missedShotsFor=mean(CAR$missedShotsFor),
+                     blockedShotAttemptsFor=mean(CAR$blockedShotAttemptsFor),
+                     mediumDangerShotsAgainst=mean(TOR$mediumDangerShotsFor),
+                     highDangerShotsAgainst=mean(TOR$highDangerShotsFor),
+                     penalityMinutesAgainst=mean(TOR$penalityMinutesFor),
+                     faceOffsWonAgainst=mean(TOR$faceOffsWonFor),
+                     reboundsAgainst=mean(TOR$reboundsFor),
+                     missedShotsAgainst=mean(TOR$missedShotsFor),
+                     blockedShotAttemptsAgainst=mean(TOR$blockedShotAttemptsFor))
+p2<-predict(fit3, newdata = car_pred, se.fit = TRUE)
+```
+
+```{r}
+# single game predictions
+c(p1$fit^2, 
+  (p1$fit - qt(.975, fit3$df.residual) * p1$se.fit)^2, 
+  (p1$fit + qt(.975, fit3$df.residual) * p1$se.fit)^2)
+
+c(p2$fit^2, 
+  (p2$fit - qt(.975, fit3$df.residual) * p2$se.fit)^2, 
+  (p2$fit + qt(.975, fit3$df.residual) * p2$se.fit)^2)
+```
+
